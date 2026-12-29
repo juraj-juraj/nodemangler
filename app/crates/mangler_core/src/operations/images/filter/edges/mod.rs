@@ -2,6 +2,8 @@
 
 /// Edge detection using Sobel-based convolution.
 pub mod edge_detect;
+/// Slides a classic edge matrix of choice over the image.
+pub mod edge_convolution;
 /// Canny multi-stage edge detector with non-max suppression and hysteresis.
 pub mod canny;
 /// Difference of Gaussians / XDoG: stylized line-drawing filter.

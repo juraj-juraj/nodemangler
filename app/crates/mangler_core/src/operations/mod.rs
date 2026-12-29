@@ -565,6 +565,7 @@ operations! {
 
     // filter
     OpImageAdjustmentEdgeDetect(crate::operations::images::filter::edges::edge_detect::OpImageAdjustmentEdgeDetect),
+    OpImageAdjustmentEdgeConvolution(crate::operations::images::filter::edges::edge_convolution::OpImageAdjustmentEdgeConvolution),
     OpImageAdjustmentEmboss(crate::operations::images::filter::stylize::emboss::OpImageAdjustmentEmboss),
     OpImageAdjustmentSharpen(crate::operations::images::filter::edges::sharpen::OpImageAdjustmentSharpen),
     OpImageAdjustmentKuwahara(crate::operations::images::filter::stylize::kuwahara::OpImageAdjustmentKuwahara),
@@ -1206,6 +1207,7 @@ pub fn operation_list() -> Vec<OperationListItem> {
             OperationListItem::Category { name: "filter".to_string(), operation_list_items: vec![
                 OperationListItem::Category { name: "edges".to_string(), operation_list_items: vec![
                     OperationListItem::Operation { operation: Operation::OpImageAdjustmentEdgeDetect },
+                    OperationListItem::Operation { operation: Operation::OpImageAdjustmentEdgeConvolution },
                     OperationListItem::Operation { operation: Operation::OpImageAdjustmentCanny },
                     OperationListItem::Operation { operation: Operation::OpImageAdjustmentDog },
                     OperationListItem::Operation { operation: Operation::OpImageAdjustmentSharpen },

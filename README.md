@@ -127,7 +127,7 @@ Each crate README goes into detail on that component.
 ## Node Reference
 
 Every node in the graph editor's Add Node menu, by category and subcategory
-(458 operation nodes, plus subgraph nodes for composing whole pipelines).
+(459 operation nodes, plus subgraph nodes for composing whole pipelines).
 
 ### Numbers (104)
 
@@ -162,7 +162,7 @@ Every node in the graph editor's Add Node menu, by category and subcategory
 - **Modify:** Jitter, Mirror, Offset, Resample, Reverse, Round Corners, Simplify, Smooth, Transform, Trim
 - **Simulation:** Meander
 
-### Images (227)
+### Images (228)
 
 - **Input:** Constant, From Clipboard, From Color, From File, From Folder, From Gradient, From Raw, From Text, From URL
 - **Output:** Material, To Clipboard, To File
@@ -172,7 +172,7 @@ Every node in the graph editor's Add Node menu, by category and subcategory
 - **Cast:** To Image
 - **Channels:** Channel Merge, Channel Mixer, Channel Select, Channel Shuffle, Channel Split
 - **Combine:** Blend, Compare, Composite
-- **Filter / Edges:** Canny, Difference Of Gaussians, Edge Detect, Highpass, Luminance Highpass, Sharpen, Unsharp Mask
+- **Filter / Edges:** Canny, Difference Of Gaussians, Edge Convolution, Edge Detect, Highpass, Luminance Highpass, Sharpen, Unsharp Mask
 - **Filter / Smoothing:** Anisotropic Diffusion, Bilateral, Denoise, Guided Filter, Median, Non Local Means, SNN
 - **Filter / Morphology:** Black Hat, Close, Dilate, Distance Field, Erode, Morphological Gradient, Open, Outline, Top Hat, Vector Morphology
 - **Filter / Stylize:** Anisotropic Kuwahara, ASCII, Cross Hatch, Emboss, Halftone, Kuwahara, Oil Paint, Pixelate, Toon
