@@ -155,12 +155,12 @@ impl GraphEditor {
         //let panel_cursor_position = Pos2::new(cursor_position.x - editor_rect.min.x, cursor_position.y - editor_rect.min.y);
 
         // Scroll-to-zoom about the cursor (shared with the 2D preview).
-        if editor_rect.contains(cursor_position) && !is_popup_open {
+        if !is_popup_open {
             pan_zoom::zoom_about_cursor(
                 ui,
+                editor_rect,
                 &mut camera.position,
                 &mut camera.zoom,
-                cursor_position,
                 pan_zoom::ZOOM_BOUNDS,
             );
         }
@@ -172,7 +172,7 @@ impl GraphEditor {
         // whenever any widget has focus, including a selected node) so reframing
         // still works with a node selected.
         let typing = ui.ctx().text_edit_focused();
-        if editor_rect.contains(cursor_position)
+        if ui.rect_contains_pointer(editor_rect)
             && !is_popup_open
             && !typing
             && ui.ctx().input(|i| i.key_pressed(egui::Key::F))

@@ -49,6 +49,10 @@ fn inputs_for_full(
         Input::new("key".to_string(), Value::Decimal(key), None, None),
         Input::new("adapt".to_string(), Value::Bool(adapt), None, None),
         Input::new("bias".to_string(), Value::Decimal(bias), None, None),
+        Input::new("detail".to_string(), Value::Decimal(1.0), None, None),
+        Input::new("compression".to_string(), Value::Decimal(0.5), None, None),
+        Input::new("range".to_string(), Value::Decimal(DEFAULT_RANGE), None, None),
+        Input::new("linear light".to_string(), Value::Bool(false), None, None),
     ]
 }
 
@@ -74,7 +78,7 @@ async fn test_tone_map_settings() {
     let s = OpImageAdjustmentToneMap::settings();
     assert_eq!(s.name, "tone map");
     let inputs = OpImageAdjustmentToneMap::create_inputs();
-    assert_eq!(inputs.len(), 9);
+    assert_eq!(inputs.len(), 13);
     assert_eq!(inputs[0].name, "image");
     assert_eq!(inputs[1].name, "operator");
     assert_eq!(inputs[2].name, "exposure");
@@ -84,8 +88,12 @@ async fn test_tone_map_settings() {
     assert_eq!(inputs[6].name, "key");
     assert_eq!(inputs[7].name, "adapt");
     assert_eq!(inputs[8].name, "bias");
+    assert_eq!(inputs[9].name, "detail");
+    assert_eq!(inputs[10].name, "compression");
+    assert_eq!(inputs[11].name, "range");
+    assert_eq!(inputs[12].name, "linear light");
     assert_eq!(OpImageAdjustmentToneMap::create_outputs().len(), 1);
-    assert_eq!(ToneMapOperator::types().len(), 13);
+    assert_eq!(ToneMapOperator::types().len(), 16);
 }
 
 #[tokio::test]
@@ -557,5 +565,50 @@ async fn drago_normalizer_hoist_preserves_the_curve() {
         let out = first_rgb(&OpImageAdjustmentToneMap::run(&mut inputs).await.unwrap())[0];
         assert!(out >= previous - 1e-6, "Drago is not monotonic at {}: {} < {}", v, out, previous);
         previous = out;
+    }
+}
+
+/// Every operator gives the same picture for light as such and for the same
+/// light encoded as sRGB, if told which of the two it gets. The simple ones are
+/// left out: without `linear light` they work on the encoded values.
+#[tokio::test]
+async fn whole_image_operators_agree_on_linear_and_encoded_input() {
+    let mut linear = FloatImage::new(48, 32, 3);
+    for (i, px) in linear.pixels_mut().enumerate() {
+        let v = 0.002 + (i as f32 / 1536.0).powi(3) * 0.9;
+        px.copy_from_slice(&[v, v * 0.8, v * 0.6]);
+    }
+    let mut encoded = linear.clone();
+    map_channels_unclamped(&mut encoded, 3, linear_to_nonlinear_srgb);
+    for operator in
+        [ToneMapOperator::LocalLaplacian, ToneMapOperator::DomainTransform, ToneMapOperator::HistogramAdjustment]
+    {
+        let mut results = vec![];
+        for (image, is_linear) in [(&linear, true), (&encoded, false)] {
+            let value = Value::Image { data: Arc::new(image.clone()), change_id: get_id() };
+            let mut inputs = inputs_for(value, operator, 0.0, 1.0);
+            inputs[12].value = Value::Bool(is_linear);
+            let result = OpImageAdjustmentToneMap::run(&mut inputs).await.unwrap();
+            let Value::Image { data, .. } = &result.responses[0].value else { panic!("expected an image") };
+            results.push(data.clone());
+        }
+        for (a, b) in results[0].as_slice().iter().zip(results[1].as_slice()) {
+            assert!((a - b).abs() < 2e-3, "{operator:?}: {a} and {b}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn linear_light_encodes_the_result_for_the_screen() {
+    for (operator, encoded) in [(ToneMapOperator::Linear, true), (ToneMapOperator::Hejl, false)] {
+        let mut results = vec![];
+        for is_linear in [false, true] {
+            let value = Value::Image { data: pixel_image(&[0.2, 0.2, 0.2]), change_id: get_id() };
+            let mut inputs = inputs_for(value, operator, 0.0, 1.0);
+            inputs[12].value = Value::Bool(is_linear);
+            results.push(first_channel(&OpImageAdjustmentToneMap::run(&mut inputs).await.unwrap()));
+        }
+        let expected = if encoded { linear_to_nonlinear_srgb(results[0]) } else { results[0] };
+        assert!((results[1] - expected).abs() < 1e-5, "{operator:?}");
     }
 }

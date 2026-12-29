@@ -1,4 +1,5 @@
 use eframe::egui;
+use glam::camera::rh::{proj::opengl, view};
 use glam::{Mat4, Vec3};
 
 const ROTATION_SPEED: f32 = 0.005;
@@ -45,11 +46,11 @@ impl ArcballCamera {
     }
 
     pub fn view_matrix(&self) -> Mat4 {
-        Mat4::look_at_rh(self.eye_position(), self.target, Vec3::Y)
+        view::look_at_mat4(self.eye_position(), self.target, Vec3::Y)
     }
 
     pub fn projection_matrix(&self, aspect: f32) -> Mat4 {
-        Mat4::perspective_rh_gl(self.fov_y, aspect, 0.1, 100.0)
+        opengl::perspective(self.fov_y, aspect, 0.1, 100.0)
     }
 
     /// Pan the orbit `target` in the camera's screen plane so the dragged point

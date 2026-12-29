@@ -135,6 +135,8 @@ pub(crate) fn parse_typed_value(s: &str) -> Result<Value, String> {
 pub(crate) fn display_value(value: &Value) -> String {
     match value {
         Value::Image { data, .. } => format!("<image {}x{}>", data.width(), data.height()),
+        Value::Photos(list) => format!("<{}>", list.summary()),
+        Value::HistogramParameters(list) => format!("<{}>", list.summary()),
         _ => serde_json::to_string(value).unwrap_or_else(|_| format!("{:?}", value)),
     }
 }

@@ -29,7 +29,7 @@ puffin = "0.20"
 # indexmap for a metadata side panel we do not show.
 egui-file-dialog = { version = "0.15", default-features = false, features = ["serde"] }
 time = "0.3"
-glam = "0.33"
+glam = "0.33.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 fastrand = "2.0"
 egui_extras = "0.36"

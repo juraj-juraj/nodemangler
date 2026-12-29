@@ -287,6 +287,7 @@ async fn test_file_output_defaults_name_to_graph_name() {
         graph_name: "my graph".to_string(),
         force_save: false,
         batch_item_stem: None,
+        photo_stem: None,
     });
     let result = OpImageOutputFile::run(&mut inputs).await.unwrap();
     drop(_guard);
@@ -310,6 +311,7 @@ async fn test_file_output_relative_folder_resolves_against_graph_dir() {
         graph_name: "g".to_string(),
         force_save: false,
         batch_item_stem: None,
+        photo_stem: None,
     });
     let result = OpImageOutputFile::run(&mut inputs).await.unwrap();
     drop(_guard);

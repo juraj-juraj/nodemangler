@@ -13,7 +13,14 @@
 //! - **GT** — exposure + contrast
 //! - **Sigmoid** — exposure + contrast + mid gray
 //! - **Drago** — exposure + white point + bias
+//! - **Local Laplacian / Domain Transform** — exposure + detail + compression + range
+//! - **Histogram Adjustment** — exposure + range
+//!
+//! The last three look at the whole image rather than one pixel; they live in
+//! [`super::local_tone`].
 
+use super::local_tone;
+use crate::color::color_spaces::rgb_linear::{linear_to_nonlinear_srgb, nonlinear_to_linear_rgb};
 use crate::float_image::FloatImage;
 use crate::get_id;
 use crate::value::ToneMapOperator;
@@ -41,6 +48,10 @@ const DEFAULT_KEY: f32 = 0.18;
 /// Default Drago bias (paper recommends ~0.85).
 const DEFAULT_DRAGO_BIAS: f32 = 0.85;
 
+
+/// Default contrast of the whole-image operators' result, in stops (1000 to 1).
+/// The local Laplacian paper uses 6.6, which turns a night sky grey.
+const DEFAULT_RANGE: f32 = 10.0;
 
 /// Uncharted 2 filmic curve constants (Hable 2010).
 const HABLE_A: f32 = 0.15;
@@ -89,6 +100,21 @@ impl OpImageAdjustmentToneMap {
                    for normalization.\n\n\
                    - PBR Neutral — Khronos PBR Neutral: preserves base colors under grayscale \
                    light with smooth highlight compression (product/PBR previews).\n\n\
+                   - Local Laplacian — brings dark and bright parts of a scene together while \
+                   keeping the detail in both, without halos around edges (Paris et al. 2011, \
+                   computed as in Aubry et al. 2014). The best choice for most merged photos; \
+                   takes a few seconds on a large one.\n\n\
+                   - Domain Transform — splits the image into large areas and the detail on them, \
+                   and compresses only the first (Gastal and Oliveira 2011, Durand and Dorsey \
+                   2002). Similar and faster, but can leave slight halos.\n\n\
+                   - Histogram Adjustment — builds one curve that gives the brightnesses which \
+                   fill most of the picture most of the range, without exaggerating contrast \
+                   (Ward Larson et al. 1997).\n\n\
+                   For the last three, exposure brightens the result, because they adapt to the \
+                   image's own brightness.\n\n\
+                   Switch on `linear light` when the image holds light itself, as 'merge robertson' \
+                   and a raw file with linear output do. The result is then encoded for the \
+                   screen, so it can be saved as it is.\n\n\
                    1-4 channel images are supported; grayscale/color channels are tone mapped, \
                    alpha (if present) passes through unchanged. Operators that are natively RGB \
                    (AgX, PBR Neutral) treat 1-channel images as grayscale.".to_string(),
@@ -117,6 +143,14 @@ impl OpImageAdjustmentToneMap {
                 .with_description("When on, Photographic Reinhard scales by the image log-average luminance. Turn off for video to avoid flicker."),
             Input::new("bias".to_string(), Value::Decimal(DEFAULT_DRAGO_BIAS), Some(InputSettings::Slider { range: (0.5, 1.0), step_by: Some(0.01), clamp_to_range: true }), None)
                 .with_description("Drago bias: lower = more contrast compression in bright areas (paper default ~0.85). Used by Drago only."),
+            Input::new("detail".to_string(), Value::Decimal(1.0), Some(InputSettings::Slider { range: (0.0, 3.0), step_by: Some(0.01), clamp_to_range: true }), None)
+                .with_description("Strength of fine detail: 1 keeps it, more brings it out (noise too), less smooths it. Used by Local Laplacian and Domain Transform."),
+            Input::new("compression".to_string(), Value::Decimal(0.5), Some(InputSettings::Slider { range: (0.0, 1.0), step_by: Some(0.01), clamp_to_range: true }), None)
+                .with_description("How much the difference between dark and bright areas is reduced. Used by Local Laplacian and Domain Transform."),
+            Input::new("range".to_string(), Value::Decimal(DEFAULT_RANGE), Some(InputSettings::Slider { range: (2.0, 16.0), step_by: Some(0.1), clamp_to_range: true }), None)
+                .with_description("Contrast between the darkest and brightest part of the result, in stops. More makes the dark parts darker. Used by Local Laplacian, Domain Transform and Histogram Adjustment."),
+            Input::new("linear light".to_string(), Value::Bool(false), None, None)
+                .with_description("On for an image that holds light itself, such as the result of 'merge robertson': the output is then encoded as sRGB. Off for an ordinary picture."),
         ]
     }
 
@@ -142,6 +176,10 @@ impl OpImageAdjustmentToneMap {
             Decimal(key) = 6,
             Bool(adapt) = 7,
             Decimal(bias) = 8,
+            Decimal(detail) = 9,
+            Decimal(compression) = 10,
+            Decimal(range) = 11,
+            Bool(linear_light) = 12,
         }
 
         let exposure_gain = 2f32.powf(exposure);
@@ -155,6 +193,35 @@ impl OpImageAdjustmentToneMap {
         let mut result = (*data).clone();
         let ch = result.channels() as usize;
         let color_ch = if ch == 2 || ch == 4 { ch - 1 } else { ch };
+
+        let method = match operator {
+            ToneMapOperator::LocalLaplacian => Some(local_tone::Method::LocalLaplacian),
+            ToneMapOperator::DomainTransform => Some(local_tone::Method::DomainTransform),
+            ToneMapOperator::HistogramAdjustment => Some(local_tone::Method::Histogram),
+            _ => None,
+        };
+        if let Some(method) = method {
+            // These reason about ratios of light, so an ordinary picture is
+            // decoded first. Either way the result is encoded for the screen.
+            if !linear_light {
+                map_channels_unclamped(&mut result, color_ch, nonlinear_to_linear_rgb);
+            }
+            let settings = local_tone::Settings {
+                method,
+                detail: detail.max(0.0),
+                compression: compression.clamp(0.0, 1.0),
+                range,
+                gain: exposure_gain,
+            };
+            local_tone::apply(&mut result, &settings);
+            map_channels_unclamped(&mut result, color_ch, linear_to_nonlinear_srgb);
+            return Ok(OperationResponse {
+                time: Instant::now().duration_since(start_time),
+                responses: vec![
+                    OutputResponse { value: Value::Image { data: Arc::new(result), change_id: get_id() } },
+                ],
+            });
+        }
 
         // Scene stats for adaptive operators (post-exposure luminance).
         let (log_avg, _max_lum) = if matches!(
@@ -285,7 +352,17 @@ impl OpImageAdjustmentToneMap {
                         pbr_neutral_rgb([v, v, v])[0]
                     })
                 }
+                ToneMapOperator::LocalLaplacian
+                | ToneMapOperator::DomainTransform
+                | ToneMapOperator::HistogramAdjustment => {
+                    unreachable!("the operators that look at the whole image returned above")
+                }
             }
+        }
+
+        // Hejl's curve already contains the encoding for the screen.
+        if linear_light && operator != ToneMapOperator::Hejl {
+            map_channels_unclamped(&mut result, color_ch, linear_to_nonlinear_srgb);
         }
 
         Ok(OperationResponse {
@@ -317,6 +394,15 @@ fn map_channels(
     image.par_pixels_mut().for_each(|pixel| {
         for val in pixel.iter_mut().take(color_ch) {
             *val = map(*val * exposure_gain).clamp(0.0, 1.0);
+        }
+    });
+}
+
+/// Applies `map` to each colour channel as it is.
+fn map_channels_unclamped(image: &mut FloatImage, color_ch: usize, map: impl Fn(f32) -> f32 + Sync) {
+    image.par_pixels_mut().for_each(|pixel| {
+        for val in pixel.iter_mut().take(color_ch) {
+            *val = map(*val);
         }
     });
 }

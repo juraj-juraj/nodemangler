@@ -161,3 +161,49 @@ fn shoot_save_graph_dialog_all_themes() {
 fn shoot_pick_folder_dialog_all_themes() {
     shoot_all_themes("pick_folder", &FileDialogRequest::AddLibrary);
 }
+
+/// The strip for flipping through a list of photos, over a dark and a light
+/// picture, in every theme.
+#[test]
+#[ignore = "renders to PNG; run with --features ui-snapshots -- --ignored"]
+fn shoot_photo_strip_all_themes() {
+    use crate::view_window::image_viewer::ImageViewer;
+    use crate::view_window::photo_viewer::PhotoViewer;
+    use mangler_core::photos::{Photo, PhotoList, Samples};
+
+    let photo = |name: &str, level: u8| {
+        Photo::from_samples(name, 900, 600, 1, Samples::U8(vec![level; 900 * 600])).unwrap()
+    };
+    let list = PhotoList::new(vec![photo("IMG_8469", 12), photo("a much longer name of a photo 0042", 235)]);
+    let shots: Vec<image::RgbaImage> = Theme::list()
+        .into_iter()
+        .filter_map(|theme| {
+            let name = format!("photo_strip_{}", theme.config_name());
+            let (mut viewer, mut photos) = (ImageViewer::new(), PhotoViewer::default());
+            let mut dressed = false;
+            let mut harness = Harness::builder().with_size(egui::vec2(700.0, 420.0)).build_ui(|ui| {
+                if !dressed {
+                    dress_context(ui.ctx(), theme.clone());
+                    dressed = true;
+                }
+                let rect = egui::Rect::from_min_size(ui.cursor().left_top(), ui.available_size());
+                let (image, id) = photos.image(&list).unwrap();
+                viewer.show(ui, "node".to_owned(), 0, id, &image, true, 0, &theme);
+                photos.show_strip(ui, rect, &list, &theme);
+            });
+            harness.run_steps(4);
+            match harness.render() {
+                Ok(image) => {
+                    let path = output_dir().join(format!("{name}.png"));
+                    image.save(&path).unwrap_or_else(|e| panic!("failed writing {}: {e}", path.display()));
+                    Some(image)
+                }
+                Err(err) => {
+                    println!("skipped {name}: could not render ({err})");
+                    None
+                }
+            }
+        })
+        .collect();
+    write_contact_sheet("photo_strip", &shots);
+}

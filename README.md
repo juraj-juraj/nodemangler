@@ -16,7 +16,8 @@ Claude.
 - **14 color spaces** with conversion between them: sRGB, Linear RGB, HSL, HSV, HWB,
   Lab, LCH, Oklab, Oklch, CMYK, XYZ, xyY, YUV, YCbCr.
 - **Floating-point pipeline** — images stay 1–4 channel `f32` from input to output;
-  conversion only happens at I/O.
+  conversion only happens at I/O. (Lists of photos keep the 8 or 16 bits of their files
+  until they are merged.)
 - **17 file formats** — PNG, JPEG, GIF, WebP, TIFF, TGA, BMP, ICO, PNM, QOI, Farbfeld,
   Radiance HDR, OpenEXR, JPEG XL, PSD, HEIC/HEIF, and AVIF (JPEG XL, PSD, and
   HEIC/HEIF — iPhone photos — are read-only, AVIF write-only) and 8/16/32-bit-float
@@ -25,6 +26,9 @@ Claude.
   Nikon NEF, Sony ARW, Fujifilm RAF, Adobe DNG and ~20 more, read-only via
   [rawler](https://github.com/dnglab/dnglab). Demosaic, white balance, colour
   matrix and orientation are applied for you.
+- **Photo stacking** — load a folder of photos as one list, line them up by sliding
+  or rotating, drop outliers such as satellites, merge them into a cleaner or high-dynamic-range picture, and tone map
+  it. Any other image node placed in between runs on every photo.
 - **Tethered shooting** — point a from-folder node at the directory your camera
   software downloads into, press watch, and every new photo is developed and
   exported automatically as it lands.
@@ -123,7 +127,7 @@ Each crate README goes into detail on that component.
 ## Node Reference
 
 Every node in the graph editor's Add Node menu, by category and subcategory
-(449 operation nodes, plus subgraph nodes for composing whole pipelines).
+(458 operation nodes, plus subgraph nodes for composing whole pipelines).
 
 ### Numbers (104)
 
@@ -158,11 +162,12 @@ Every node in the graph editor's Add Node menu, by category and subcategory
 - **Modify:** Jitter, Mirror, Offset, Resample, Reverse, Round Corners, Simplify, Smooth, Transform, Trim
 - **Simulation:** Meander
 
-### Images (218)
+### Images (227)
 
 - **Input:** Constant, From Clipboard, From Color, From File, From Folder, From Gradient, From Raw, From Text, From URL
 - **Output:** Material, To Clipboard, To File
-- **Adjustments:** Auto Exposure, Auto Levels, Black And White, Brighten, Clarity, Color Balance, Color Grade, Color Lookup, Color Match, Color To Mask, Contrast, Curves, Defringe, Dehaze, Dither, Exposure, Frequency Split, Gradient Dynamic, Gradient Map, Grain, Grayscale, Histogram Range, Histogram Scan, Histogram Select, HSL, HSL Mixer, Hue Shift, Invert, Levels, Negadoctor, Photo Filter, Posterize, Replace Color, Saturation, Selective Color, Shadows Highlights, Texture, Threshold, Tone Equalizer, Tone Map, Vibrance, Vignette, White Balance
+- **Photos:** Align Rotation, Align Slide, Load Photos, Merge Debevec, Merge Robertson, Pick Photo, Sigma Stack
+- **Adjustments:** Auto Exposure, Auto Levels, Black And White, Brighten, Clarity, Color Balance, Color Grade, Color Lookup, Color Match, Color To Mask, Contrast, Curves, Defringe, Dehaze, Dither, Exposure, Frequency Split, Gradient Dynamic, Gradient Map, Grain, Grayscale, Histogram Denormalize, Histogram Normalize, Histogram Range, Histogram Scan, Histogram Select, HSL, HSL Mixer, Hue Shift, Invert, Levels, Negadoctor, Photo Filter, Posterize, Replace Color, Saturation, Selective Color, Shadows Highlights, Texture, Threshold, Tone Equalizer, Tone Map, Vibrance, Vignette, White Balance
 - **Blur:** Blur, Directional Blur, Non-Uniform Blur, Radial Blur, Slope Blur
 - **Cast:** To Image
 - **Channels:** Channel Merge, Channel Mixer, Channel Select, Channel Shuffle, Channel Split

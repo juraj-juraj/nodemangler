@@ -9,10 +9,10 @@ use egui::{Pos2, Rect, Vec2};
 pub enum GraphNodeThumbnail {
     Image {
         texture_handle: egui::TextureHandle,
-        width: u32,
-        height: u32,
-        /// Number of channels (1–4).
-        channels: u32,
+        /// Caption below the left end of the picture, e.g. "3 channels".
+        kind: String,
+        /// Caption below the right end, e.g. "1920x1080".
+        size: String,
     },
     Color {
         texture_handle: egui::TextureHandle,
@@ -29,7 +29,7 @@ impl GraphNodeThumbnail {
         theme: &Theme,
     ) {
         match self {
-            GraphNodeThumbnail::Image { texture_handle, width, height, channels } => {
+            GraphNodeThumbnail::Image { texture_handle, kind, size } => {
                 // image
                 let thumb_size =
                     graph_to_view_space_pos2(graph_zoom, texture_handle.size_vec2().to_pos2()).to_vec2();
@@ -64,16 +64,11 @@ impl GraphNodeThumbnail {
                     y: info_pos.y,
                 };
 
-                // channel count label
-                let ch_label = if *channels == 1 {
-                    "1 channel".to_string()
-                } else {
-                    format!("{} channels", channels)
-                };
+                // channel or photo count
                 ui.painter().text(
                     channels_pos,
                     Align2::LEFT_TOP,
-                    ch_label,
+                    kind,
                     egui::FontId::monospace(font_size),
                     Color32::from(theme.get().text_faint),
                 );
@@ -82,7 +77,7 @@ impl GraphNodeThumbnail {
                 ui.painter().text(
                     res_pos,
                     Align2::RIGHT_TOP,
-                    format!("{}x{}", width, height),
+                    size,
                     egui::FontId::monospace(font_size),
                     Color32::from(theme.get().text_faint),
                 );

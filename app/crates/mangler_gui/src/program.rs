@@ -38,6 +38,7 @@ use crate::{
         curve_overlay,
         spatial_overlay,
         image_viewer::ImageViewer,
+        photo_viewer::{picture, PhotoViewer},
         material_channels::{material_input_channel, MaterialAssignment, MaterialChannel},
         preview_2d,
         preview_3d::{self, Preview3dPanel},
@@ -144,10 +145,13 @@ pub struct Program {
     /// to hint the user when viewing a node with nowhere to show it.
     pub has_preview_2d_panel: bool,
     /// Set by `App` each frame: a file dialog is on screen, so this program's
-    /// modals must stand down (see `App::modals_suppressed`).
+    /// modals must stand down (see `App::modals_suppressed`), and so must the
+    /// graph's keyboard shortcuts.
     pub modals_suppressed: bool,
     /// Per-leaf 2D preview pan/zoom state, keyed by panel leaf id.
     viewers_2d: HashMap<LeafId, ImageViewer>,
+    /// Which photo of a list each 2D panel shows, per leaf like `viewers_2d`.
+    photo_viewers: HashMap<LeafId, PhotoViewer>,
     /// Per-leaf 3D preview state (arcball camera + material channel bindings).
     viewers_3d: HashMap<LeafId, Preview3dPanel>,
     /// Per-leaf 2D-preview backdrop override: `true` means show the output the
@@ -341,6 +345,7 @@ impl Program {
                 has_preview_2d_panel: false,
                 modals_suppressed: false,
                 viewers_2d: HashMap::new(),
+                photo_viewers: HashMap::new(),
                 gizmo_backdrop_prefer_viewed: HashMap::new(),
                 viewers_3d: HashMap::new(),
                 graph_cameras: HashMap::new(),
@@ -643,8 +648,9 @@ impl Program {
         // completes (and a failure still reports) with no 2D panel open.
         self.poll_library_preview();
 
-        // Copy/paste keyboard shortcuts.
-        {
+        // Copy/paste keyboard shortcuts. They belong to the file dialog while
+        // one is open, like all keys (see `delete_shortcut`).
+        if !self.modals_suppressed {
             let (ctrl_c, paste_text) = ctx.input(|i| detect_copy_paste(&i.events));
 
             // Ctrl+C: copy selected nodes to system clipboard
@@ -1601,6 +1607,22 @@ impl Program {
     }
 
     fn show_preview_2d_panel(&mut self, ui: &mut egui::Ui, leaf_id: LeafId, theme: &Theme) {
+        let view_rect = Rect::from_min_size(ui.cursor().left_top(), ui.available_size());
+        let photos = self.show_preview_2d_content(ui, leaf_id, theme);
+        // Last, on top of whatever editor covers the panel.
+        if let Some(photos) = photos {
+            self.photo_viewers.entry(leaf_id).or_default().show_strip(ui, view_rect, &photos, theme);
+        }
+    }
+
+    /// Everything in a 2D panel except the strip for flipping through photos.
+    /// Returns the list on display, if it is one.
+    fn show_preview_2d_content(
+        &mut self,
+        ui: &mut egui::Ui,
+        leaf_id: LeafId,
+        theme: &Theme,
+    ) -> Option<std::sync::Arc<mangler_core::photos::PhotoList>> {
         // Before the borrow below, so a decode that landed this frame is drawn
         // now rather than a frame late.
         self.poll_library_preview();
@@ -1610,6 +1632,7 @@ impl Program {
         // here too so an overlay can commit without re-borrowing `self`.
         let Self {
             viewers_2d,
+            photo_viewers,
             graph_editor,
             viewing_node_id_index,
             library_image_preview,
@@ -1623,6 +1646,7 @@ impl Program {
         let view_fit_seq = *view_fit_seq;
 
         let viewer = viewers_2d.entry(leaf_id).or_insert_with(ImageViewer::new);
+        let photo_viewer = photo_viewers.entry(leaf_id).or_default();
         let prefer_viewed = *gizmo_backdrop_prefer_viewed.entry(leaf_id).or_insert(false);
 
         // Capture the panel rect before any child drawing advances the cursor
@@ -1654,6 +1678,8 @@ impl Program {
         // image and present it as the sampled value.
         let mut source_pixels: Option<std::sync::Arc<mangler_core::float_image::FloatImage>> = None;
         let mut backdrop_label: Option<String> = None;
+        // The list on display, when it is one rather than a single image.
+        let mut photos = None;
 
         // A clicked library image takes precedence over everything: it is the
         // most recent explicit act, and `view_node` already clears it.
@@ -1688,9 +1714,9 @@ impl Program {
                 .unwrap_or_else(|| pending.path.to_string_lossy().into_owned());
             preview_2d::show_loading(ui, &name, theme);
         } else if let Some((backdrop_id, backdrop_index)) = gizmo_backdrop.as_ref() {
-            if let Some((data, change_id)) =
-                image_output(&graph_editor.graph_nodes, backdrop_id, *backdrop_index)
-            {
+            let backdrop = output_value(&graph_editor.graph_nodes, backdrop_id, *backdrop_index);
+            photos = backdrop.and_then(photo_list);
+            if let Some((data, change_id)) = backdrop.and_then(|v| picture(v, photo_viewer)) {
                 let (w, h) = (data.width() as f32, data.height() as f32);
                 // Switching backdrops can swap a 512px mask for a 6000px photo,
                 // so frame it once per new source rather than leaving it
@@ -1715,9 +1741,10 @@ impl Program {
             }
         } else if let Some((viewing_node_id, output_index)) = viewing_node_id_index.as_ref() {
             if let Some(graph_node) = graph_editor.graph_nodes.get(viewing_node_id) {
-                preview_2d::show(ui, viewer, graph_node, *output_index, view_fit_seq, theme);
+                preview_2d::show(ui, viewer, photo_viewer, graph_node, *output_index, view_fit_seq, theme);
                 if let Some(output) = graph_node.outputs.get(*output_index) {
-                    if let Value::Image { data, .. } = &output.value {
+                    photos = photo_list(&output.value);
+                    if let Some((data, _)) = picture(&output.value, photo_viewer) {
                         displayed_dims = Some((data.width() as f32, data.height() as f32));
                         // Only the gizmo node's own source may feed the colour
                         // readout; anything else is a coincidence of whatever
@@ -1729,7 +1756,7 @@ impl Program {
                                         &id == viewing_node_id && idx == *output_index
                                     });
                             if is_source {
-                                source_pixels = Some(data.clone());
+                                source_pixels = Some(data);
                             }
                         }
                     }
@@ -1748,7 +1775,7 @@ impl Program {
 
         // Draw the editing overlay on top of whatever was displayed.
         let Some(editor) = editor else {
-            return;
+            return photos;
         };
 
         // Map onto the displayed image's screen rect (the same call
@@ -1790,7 +1817,7 @@ impl Program {
                 let image_input_dims =
                     connected_image_dims(&graph_editor.graph_nodes, &node_id);
                 let Some(node) = graph_editor.graph_nodes.get(&node_id) else {
-                    return;
+                    return photos;
                 };
                 let resp = spatial_overlay::show(
                     ui,
@@ -1858,6 +1885,7 @@ impl Program {
                 }
             }
         }
+        photos
     }
 
     fn show_preview_3d_panel(&mut self, ui: &mut egui::Ui, leaf_id: LeafId, theme: &Theme) {
@@ -1875,6 +1903,7 @@ impl Program {
     /// viewers hold GL resources, so pruning frees them promptly.
     pub fn prune_viewers(&mut self, live: &HashSet<LeafId>) {
         self.viewers_2d.retain(|id, _| live.contains(id));
+        self.photo_viewers.retain(|id, _| live.contains(id));
         self.viewers_3d.retain(|id, _| live.contains(id));
         self.gizmo_backdrop_prefer_viewed.retain(|id, _| live.contains(id));
         self.graph_cameras.retain(|id, _| live.contains(id));
@@ -1925,8 +1954,9 @@ impl Program {
         // dropped files) â€” see `camera_at`.
         self.main_graph_rects = graph_rects.to_vec();
 
-        // Open search popup on Tab key (only when popup isn't already open)
-        if !self.node_search_popup.is_open {
+        // Open search popup on Tab key (only when popup isn't already open, and
+        // not from within the file dialog)
+        if !self.node_search_popup.is_open && !self.modals_suppressed {
             let hovered_leaf = graph_rects
                 .iter()
                 .find(|(_, r)| r.contains(self.pointer_position))
@@ -1941,18 +1971,7 @@ impl Program {
         }
 
         // Delete all selected nodes on Delete/Backspace key.
-        // Backspace is included because on macOS the key labelled "delete" is
-        // Backspace (true forward-delete is Fn+Delete). Skip when a text field
-        // has keyboard focus so backspace still edits text there.
-        // Use `text_edit_focused()` (not `egui_wants_keyboard_input()`, which is
-        // true whenever *any* widget has focus, including a just-clicked node) so
-        // that selecting a node doesn't suppress the delete key.
-        let typing = ctx.text_edit_focused();
-        let delete_pressed = !typing
-            && ctx.input(|i| {
-                i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)
-            });
-        if delete_pressed {
+        if delete_shortcut(ctx, self.modals_suppressed) {
             let node_ids = collect_selected_nodes_to_delete(
                 &mut self.graph_editor.selected_node_ids,
                 &mut self.editing_node_id,
@@ -2775,6 +2794,23 @@ impl NewConnection {
     }
 }
 
+/// Whether a key that deletes the selected nodes was pressed this frame.
+///
+/// Backspace is included because on macOS the key labelled "delete" is
+/// Backspace (true forward-delete is Fn+Delete). Skipped when a text field has
+/// keyboard focus so backspace still edits text there. Uses
+/// `text_edit_focused()` (not `egui_wants_keyboard_input()`, which is true
+/// whenever *any* widget has focus, including a just-clicked node) so that
+/// selecting a node doesn't suppress the delete key.
+///
+/// Never while the file dialog is open: Backspace means "back" there, and the
+/// node whose folder is being picked is usually the selected one.
+fn delete_shortcut(ctx: &egui::Context, file_dialog_open: bool) -> bool {
+    !file_dialog_open
+        && !ctx.text_edit_focused()
+        && ctx.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
+}
+
 /// Drain the selected-node set and clear the editing node, returning the IDs to delete.
 ///
 /// Returns an empty vec when there is nothing selected.
@@ -2870,9 +2906,33 @@ fn build_graph_node_thumbnail(
                         color_image,
                         Default::default(),
                     ),
-                    width: data.width(),
-                    height: data.height(),
-                    channels: data.channels(),
+                    kind: match data.channels() {
+                        1 => "1 channel".to_string(),
+                        n => format!("{n} channels"),
+                    },
+                    size: format!("{}x{}", data.width(), data.height()),
+                })
+            }
+            Value::Photos(list) => {
+                let pixels = thumbnail.as_flat_samples();
+                let size = [thumbnail.width() as usize, thumbnail.height() as usize];
+                let color_image =
+                    ColorImage::from_rgba_unmultiplied(size, pixels.as_slice());
+                Some(GraphNodeThumbnail::Image {
+                    texture_handle: ctx.load_texture(
+                        node_id.to_owned(),
+                        color_image,
+                        Default::default(),
+                    ),
+                    kind: match list.len() {
+                        1 => "1 photo".to_string(),
+                        n => format!("{n} photos"),
+                    },
+                    size: list
+                        .photos()
+                        .first()
+                        .map(|p| format!("{}x{}", p.width(), p.height()))
+                        .unwrap_or_default(),
                 })
             }
             _ => None,
@@ -2971,7 +3031,7 @@ pub fn gizmo_backdrop_source(
             })
             .and_then(|(_, i)| i.connection.clone())?;
         // Verify the far end really produces an image before naming it.
-        image_output(nodes, &upstream_id, upstream_index)?;
+        output_value(nodes, &upstream_id, upstream_index).and_then(picture_size)?;
         Some((upstream_id, upstream_index))
     } else {
         let index = node.outputs.iter().position(|o| matches!(o.value, Value::Image { .. }))?;
@@ -3006,22 +3066,34 @@ fn connected_image_dims(
             continue;
         }
         let Some((up_id, up_index)) = input.connection.as_ref() else { continue };
-        if let Some((data, _)) = image_output(nodes, up_id, *up_index) {
-            dims.insert(index, (data.width(), data.height()));
+        if let Some(size) = output_value(nodes, up_id, *up_index).and_then(picture_size) {
+            dims.insert(index, size);
         }
     }
     dims
 }
 
-/// The image at `(node id, output index)`, with its change id, when that output
-/// holds one.
-fn image_output(
-    nodes: &HashMap<String, GraphNode>,
+/// The value at `(node id, output index)`.
+fn output_value<'a>(
+    nodes: &'a HashMap<String, GraphNode>,
     node_id: &str,
     output_index: usize,
-) -> Option<(std::sync::Arc<mangler_core::float_image::FloatImage>, String)> {
-    match &nodes.get(node_id)?.outputs.get(output_index)?.value {
-        Value::Image { data, change_id } => Some((data.clone(), change_id.clone())),
+) -> Option<&'a Value> {
+    nodes.get(node_id)?.outputs.get(output_index).map(|o| &o.value)
+}
+
+/// Size of an image, or of the photos in a list. `None` if `value` is neither.
+fn picture_size(value: &Value) -> Option<(u32, u32)> {
+    match value {
+        Value::Image { data, .. } => Some((data.width(), data.height())),
+        Value::Photos(list) => list.photos().first().map(|p| p.dimensions()),
+        _ => None,
+    }
+}
+
+fn photo_list(value: &Value) -> Option<std::sync::Arc<mangler_core::photos::PhotoList>> {
+    match value {
+        Value::Photos(list) if !list.is_empty() => Some(list.clone()),
         _ => None,
     }
 }

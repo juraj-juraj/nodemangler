@@ -1274,6 +1274,7 @@ impl Graph {
             graph_name: self.name.clone(),
             force_save: self.force_save_outputs,
             batch_item_stem: self.batch_item_stem.clone(),
+            photo_stem: None,
         };
 
         // loop through dirty nodes and their dependecies
@@ -1368,8 +1369,15 @@ impl Graph {
                     for (out_idx, output) in node.outputs.iter_mut().enumerate() {
                         let out_type = output.value.value_type();
                         // Find the first input whose type matches this output's type.
+                        // An image port may be carrying a list of photos, so
+                        // those two count as the same type here.
+                        use crate::value::ValueType;
+                        let is_picture = |t: &ValueType| matches!(t, ValueType::Image | ValueType::Photos);
                         let passthrough_value = node.inputs.iter()
-                            .find(|inp| inp.value.value_type() == out_type)
+                            .find(|inp| {
+                                let in_type = inp.value.value_type();
+                                in_type == out_type || (is_picture(&in_type) && is_picture(&out_type))
+                            })
                             .map(|inp| inp.value.clone())
                             .unwrap_or_else(|| output.default_value.clone());
 

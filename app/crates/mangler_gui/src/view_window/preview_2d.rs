@@ -9,7 +9,13 @@ use epaint::{Stroke, StrokeKind};
 
 use crate::{graph::graph_node::GraphNode, overlay::mapping, themes::theme::Theme};
 
-use super::{color_viewer::ColorViewer, curve_overlay, image_viewer::ImageViewer, text_viewer::TextViewer};
+use super::{
+    color_viewer::ColorViewer,
+    curve_overlay,
+    image_viewer::ImageViewer,
+    photo_viewer::{picture, PhotoViewer},
+    text_viewer::TextViewer,
+};
 
 /// Render the given node output into `ui` using the supplied per-leaf image
 /// viewer for pan/zoom state. Pointer input is read from `ui`'s own context,
@@ -17,9 +23,12 @@ use super::{color_viewer::ColorViewer, curve_overlay, image_viewer::ImageViewer,
 ///
 /// `fit_seq` is the program's fit-request counter (bumped when the user picks
 /// something to view); the viewer frames the image once per new value.
+///
+/// `photos` decides which photo of a list is shown.
 pub fn show(
     ui: &mut egui::Ui,
     viewer: &mut ImageViewer,
+    photos: &mut PhotoViewer,
     graph_node: &GraphNode,
     output_index: usize,
     fit_seq: u64,
@@ -32,13 +41,13 @@ pub fn show(
 
     // Images fill the whole panel; a header would overlap the pan/zoom canvas
     // awkwardly, so it is drawn only for the non-image value viewers.
-    if let mangler_core::value::Value::Image { data, change_id } = &output.value {
+    if let Some((data, change_id)) = picture(&output.value, photos) {
         viewer.show(
             ui,
             graph_node.id.clone(),
             output_index,
-            change_id.clone(),
-            data,
+            change_id,
+            &data,
             false, // node outputs re-run constantly; don't reset the user's pan/zoom
             fit_seq,
             theme,
@@ -100,6 +109,8 @@ pub fn show(
                 theme,
             );
         }
+        mangler_core::value::Value::Photos(list) => TextViewer::show(ui, list.summary()),
+        mangler_core::value::Value::HistogramParameters(list) => TextViewer::show(ui, list.describe()),
         mangler_core::value::Value::Image { .. } => unreachable!(),
     }
 }

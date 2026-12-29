@@ -17,6 +17,8 @@ pub mod tone_curve;
 pub mod inputs;
 /// Image export operations: saving to file or clipboard.
 pub mod outputs;
+/// Lists of photos: load, align, merge into one image, pick one.
+pub mod photos;
 /// Geometric transform operations: crop, resize, flip, rotate, warp, etc.
 pub mod transform;
 /// Image adjustment operations: contrast, levels, curves, etc.

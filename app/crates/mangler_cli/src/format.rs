@@ -100,6 +100,23 @@ pub(crate) fn json_value(value: &Value) -> serde_json::Value {
                 "height": data.height()
             })
         }
+        Value::Photos(list) => {
+            let photos: Vec<_> = list
+                .photos()
+                .iter()
+                .map(|p| serde_json::json!({
+                    "name": p.name,
+                    "width": p.width(),
+                    "height": p.height(),
+                    "bits": p.depth().bits()
+                }))
+                .collect();
+            serde_json::json!({ "type": "Photos", "photos": photos })
+        }
+        Value::HistogramParameters(list) => {
+            let sets: Vec<_> = list.sets().iter().map(|p| p.describe()).collect();
+            serde_json::json!({ "type": "HistogramParameters", "parameters": sets })
+        }
         _ => serde_json::to_value(value).unwrap_or_else(|_| serde_json::json!(format!("{:?}", value))),
     }
 }

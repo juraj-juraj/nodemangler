@@ -104,22 +104,20 @@ impl ImageViewer {
         let cursor_position = pan_zoom::viewport_cursor(ui);
         let cursor_primary_down: bool = ui.ctx().input(|i| i.pointer.primary_down());
 
-        // Fit image to view on F key
-        if ui.ctx().input(|i| i.key_pressed(egui::Key::F)) {
+        // Fit image to view on F key, but not when it is a letter being typed.
+        if !ui.ctx().text_edit_focused() && ui.ctx().input(|i| i.key_pressed(egui::Key::F)) {
             self.fit_to_view(view_rect, float_image.width() as f32, float_image.height() as f32);
         }
 
         // Scroll-to-zoom about the cursor (shared with the graph editor, but
         // with the wider image bounds so large images can zoom out to fit).
-        if view_rect.contains(cursor_position) {
-            pan_zoom::zoom_about_cursor(
-                ui,
-                &mut self.position,
-                &mut self.zoom,
-                cursor_position,
-                pan_zoom::IMAGE_ZOOM_BOUNDS,
-            );
-        }
+        pan_zoom::zoom_about_cursor(
+            ui,
+            view_rect,
+            &mut self.position,
+            &mut self.zoom,
+            pan_zoom::IMAGE_ZOOM_BOUNDS,
+        );
 
         // Drag-to-pan (shared state machine with the graph editor).
         self.pan_zoom.update(

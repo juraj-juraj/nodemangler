@@ -1465,11 +1465,11 @@ pub fn light_space_matrices(light_dir: glam::Vec3) -> (glam::Mat4, glam::Mat4) {
     } else {
         glam::Vec3::Y
     };
-    let view = glam::Mat4::look_at_rh(eye, glam::Vec3::ZERO, up);
+    let view = glam::camera::rh::view::look_at_mat4(eye, glam::Vec3::ZERO, up);
     // Symmetric ortho box tightly enclosing the sphere; near/far bracket the
     // sphere along the view axis (eye is 2R away, sphere radius R → depth
     // roughly R..3R, so [0.1, 4R] leaves margin without wasting precision).
-    let proj = glam::Mat4::orthographic_rh_gl(-R, R, -R, R, 0.1, 4.0 * R);
+    let proj = glam::camera::rh::proj::opengl::orthographic(-R, R, -R, R, 0.1, 4.0 * R);
     (view, proj)
 }
 

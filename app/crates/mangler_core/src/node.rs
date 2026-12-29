@@ -376,8 +376,7 @@ impl Node {
                     // blocking-pool thread. Output ops read it via
                     // `run_context::current()`; every other op ignores it.
                     let _run_ctx_guard = crate::run_context::set(run_ctx);
-                    let result = tokio::runtime::Handle::current()
-                        .block_on(operation_clone.run(&mut op_inputs));
+                    let result = crate::operations::photo_map::run(&operation_clone, &mut op_inputs);
                     (result, op_inputs)
                 })
                 .await

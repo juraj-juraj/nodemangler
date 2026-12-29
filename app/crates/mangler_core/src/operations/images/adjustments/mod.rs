@@ -27,6 +27,8 @@ pub mod gradient_dynamic;
 pub mod gradient_map;
 pub mod grain;
 pub mod grayscale;
+pub mod histogram_denormalize;
+pub mod histogram_normalize;
 pub mod histogram_range;
 pub mod histogram_scan;
 pub mod histogram_select;
@@ -35,6 +37,8 @@ pub mod hsl_mixer;
 pub mod hue_rotate;
 pub mod invert;
 pub mod levels;
+/// Tone mapping that looks at the whole image (part of `tone_map`).
+pub(crate) mod local_tone;
 pub mod negadoctor;
 pub mod photo_filter;
 pub mod posterize;

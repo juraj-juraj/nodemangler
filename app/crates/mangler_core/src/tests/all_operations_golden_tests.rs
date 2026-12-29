@@ -85,6 +85,8 @@ mod all_operations_golden {
                 c.closed.hash(&mut h);
                 std::mem::discriminant(&c.interpolation).hash(&mut h);
             }
+            // The list's id is random.
+            Value::HistogramParameters(list) => format!("{:?}", list.sets()).hash(&mut h),
             // Everything else is small and already Hash-able via its Debug form.
             other => format!("{:?}", other).hash(&mut h),
         }

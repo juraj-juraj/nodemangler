@@ -47,6 +47,11 @@ pub struct RunContext {
     /// per-item file names, and `to clipboard` uses it to skip forced writes
     /// during a batch.
     pub batch_item_stem: Option<String>,
+    /// Name of the photo being handled while an operation runs once per photo
+    /// of a list (see `operations::photo_map`). Output ops add it to every
+    /// file name, including a connected one: unlike in a batch, that input
+    /// holds the same text for the whole list.
+    pub photo_stem: Option<String>,
 }
 
 thread_local! {

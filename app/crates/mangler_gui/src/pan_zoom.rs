@@ -41,17 +41,22 @@ pub fn viewport_cursor(ui: &egui::Ui) -> Pos2 {
 /// keeping `(g + p) / z` fixed at cursor `c` across a zoom change requires
 /// `p_new = p_old + c * (z_new - z_old)`.
 ///
-/// The caller gates this on "cursor inside my rect" (and any popup-open
-/// checks) — this function only reads the scroll delta and applies the zoom.
+/// Does nothing unless the cursor is over `rect` with nothing on top: a window
+/// over the canvas, such as the file dialog, scrolls its own content, and the
+/// canvas is drawn first, so the wheel's movement is still there for it to see.
 /// `bounds` is the caller's min/max zoom ([`ZOOM_BOUNDS`] for the graph
 /// editor, [`IMAGE_ZOOM_BOUNDS`] for the image preview).
 pub fn zoom_about_cursor(
     ui: &egui::Ui,
+    rect: egui::Rect,
     position: &mut Pos2,
     zoom: &mut f32,
-    cursor: Pos2,
     bounds: [f32; 2],
 ) {
+    if !ui.rect_contains_pointer(rect) {
+        return;
+    }
+    let cursor = viewport_cursor(ui);
     ui.ctx().input(|input_state| {
         let new_zoom = (*zoom * (1.0 + input_state.smooth_scroll_delta.y * ZOOM_MULTIPLIER))
             .clamp(bounds[0], bounds[1]);
@@ -145,3 +150,7 @@ impl PanZoomController {
         self.last_drag_position = None;
     }
 }
+
+#[cfg(test)]
+#[path = "pan_zoom_tests.rs"]
+mod tests;

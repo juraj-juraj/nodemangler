@@ -1601,6 +1601,8 @@ fn all_lists_every_value_type() {
             ValueType::ExportPreset => 17,
             ValueType::Curve => 18,
             ValueType::ToneMapOperator => 19,
+            ValueType::Photos => 20,
+            ValueType::HistogramParameters => 21,
         }
     }
 
@@ -1610,7 +1612,7 @@ fn all_lists_every_value_type() {
         ValueType::ALL.len(),
         "ValueType::ALL lists a variant twice"
     );
-    for expected in 0..20 {
+    for expected in 0..22 {
         assert!(
             seen.contains(&expected),
             "ValueType::ALL is missing the variant with ordinal {expected}"

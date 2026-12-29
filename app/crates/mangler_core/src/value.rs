@@ -14,9 +14,11 @@ use std::sync::Arc;
 use image::{imageops::FilterType, RgbaImage};
 use serde::{Deserialize, Serialize};
 
+use crate::histogram::ParameterList;
 use crate::{
     color::Color, curve::Curve, float_image::FloatImage, get_id,
     operations::images::noise::cellular::worley_distance::NoiseWorleyDistanceFunction,
+    photos::{Depth, Photo, PhotoList},
     thumbnail::Thumbnail,
 };
 
@@ -100,6 +102,14 @@ pub enum Value {
     Curve(Curve),
     /// A tone-mapping operator for compressing HDR values into displayable range.
     ToneMapOperator(ToneMapOperator),
+    /// Several photos on one connection, each at the bit depth of its file.
+    /// Never saved with a graph: it loads back as an empty list.
+    #[serde(with = "crate::photos::serde_empty")]
+    Photos(Arc<PhotoList>),
+    /// What `histogram normalize` measured, one set per photo. Never saved with
+    /// a graph: it loads back empty.
+    #[serde(with = "crate::histogram::serde_empty")]
+    HistogramParameters(Arc<ParameterList>),
 }
 
 impl Default for Value {
@@ -125,6 +135,11 @@ impl Value {
             Value::Image { data, change_id: _ } => Some(Thumbnail::Image(
                 data.resize_fit_premultiplied(THUMBNAIL_SIZE[0], THUMBNAIL_SIZE[1]).to_rgba8(),
             )),
+            Value::Photos(list) if list.is_empty() => Some(Thumbnail::Text(list.summary())),
+            Value::Photos(list) => {
+                Some(Thumbnail::Image(list.contact_sheet(THUMBNAIL_SIZE[0], THUMBNAIL_SIZE[1])))
+            }
+            Value::HistogramParameters(list) => Some(Thumbnail::Text(truncate_thumbnail_text(&list.summary()))),
             Value::Bool(value) => Some(Thumbnail::Text(value.to_string())),
             Value::Integer(value) => Some(Thumbnail::Text(value.to_string())),
             Value::Decimal(value) => Some(Thumbnail::Text(format!("{:?}", value))),
@@ -183,6 +198,8 @@ impl Value {
                 c.a.to_bits().hash(&mut h);
             }
             Value::Image { data: _, change_id } => change_id.hash(&mut h),
+            Value::Photos(list) => list.id().hash(&mut h),
+            Value::HistogramParameters(list) => list.id().hash(&mut h),
             Value::Path(p) => p.hash(&mut h),
             Value::FilterType(f) => (*f as u8).hash(&mut h),
             Value::ColorFormat(cf) => (*cf as u8).hash(&mut h),
@@ -221,6 +238,8 @@ impl Value {
                 data: _,
                 change_id: _,
             } => ValueType::Image,
+            Value::Photos(_) => ValueType::Photos,
+            Value::HistogramParameters(_) => ValueType::HistogramParameters,
             Value::ImageType(_) => ValueType::ImageType,
             Value::NoiseWorleyDistanceFunction(_) => ValueType::NoiseWorleyDistanceFunction,
             Value::ColorSpace(_) => ValueType::ColorSpace,
@@ -368,6 +387,10 @@ impl Value {
                     data: data.clone(),
                     change_id: change_id.clone(),
                 }),
+                ValueType::Photos => {
+                    let photo = Photo::from_image("image", data, Depth::needed_by(data));
+                    Ok(Value::Photos(Arc::new(PhotoList::new(vec![photo]))))
+                }
                 _ => Err(self.conversion_error(&other)),
             },
             Value::Path(path) => match other {
@@ -397,6 +420,22 @@ impl Value {
             },
             Value::BlendMode(a) => match other {
                 ValueType::BlendMode => Ok(Value::BlendMode(a.clone())),
+                _ => Err(self.conversion_error(&other)),
+            },
+            Value::Photos(list) => match other {
+                ValueType::Photos => Ok(Value::Photos(list.clone())),
+                // Only reached when an operation is run on its own. In a graph,
+                // `operations::photo_map` runs it once for every photo instead.
+                ValueType::Image => match list.photos().first() {
+                    Some(photo) => {
+                        Ok(Value::Image { data: Arc::new(photo.to_image()), change_id: get_id() })
+                    }
+                    None => Err(ConversionError { message: "The list has no photos.".to_string() }),
+                },
+                _ => Err(self.conversion_error(&other)),
+            },
+            Value::HistogramParameters(list) => match other {
+                ValueType::HistogramParameters => Ok(Value::HistogramParameters(list.clone())),
                 _ => Err(self.conversion_error(&other)),
             },
             Value::EdgeMode(a) => match other {
@@ -512,6 +551,10 @@ pub enum ValueType {
     Curve,
     /// Tone-mapping operator type.
     ToneMapOperator,
+    /// List of photos type.
+    Photos,
+    /// Measurements that undo a histogram normalization.
+    HistogramParameters,
 }
 
 /// Extensions rawler claims to support that we deliberately do not advertise.
@@ -530,7 +573,7 @@ impl ValueType {
     /// searches it to answer "what can feed this socket", so a type missing here
     /// reports that *nothing* can connect to it -- including itself. The
     /// `all_lists_every_value_type` test makes a forgotten entry a build failure.
-    pub const ALL: [ValueType; 20] = [
+    pub const ALL: [ValueType; 22] = [
         ValueType::Bool,
         ValueType::Integer,
         ValueType::Decimal,
@@ -551,10 +594,12 @@ impl ValueType {
         ValueType::ExportPreset,
         ValueType::Curve,
         ValueType::ToneMapOperator,
+        ValueType::Photos,
+        ValueType::HistogramParameters,
     ];
 
     /// Return the standard set of value types available for general use.
-    pub fn types() -> [ValueType; 20] {
+    pub fn types() -> [ValueType; 22] {
         ValueType::ALL
     }
 
@@ -586,6 +631,8 @@ impl ValueType {
             ValueType::ExportPreset => Value::ExportPreset(ExportPreset::Godot),
             ValueType::Curve => Value::Curve(Curve::default()),
             ValueType::ToneMapOperator => Value::ToneMapOperator(ToneMapOperator::Reinhard),
+            ValueType::Photos => Value::Photos(Arc::new(PhotoList::new(vec![]))),
+            ValueType::HistogramParameters => Value::HistogramParameters(Arc::new(ParameterList::new(vec![]))),
         }
     }
 
@@ -612,6 +659,8 @@ impl ValueType {
             ValueType::ExportPreset => "export preset".to_string(),
             ValueType::Curve => "curve".to_string(),
             ValueType::ToneMapOperator => "tone map operator".to_string(),
+            ValueType::Photos => "photos".to_string(),
+            ValueType::HistogramParameters => "histogram parameters".to_string(),
         }
     }
 
@@ -714,7 +763,9 @@ impl ValueType {
                 ValueType::Image,
                 ValueType::Trigger,
             ],
-            ValueType::Image => vec![ValueType::Image, ValueType::Trigger],
+            ValueType::Image => vec![ValueType::Image, ValueType::Photos, ValueType::Trigger],
+            ValueType::Photos => vec![ValueType::Photos, ValueType::Image, ValueType::Trigger],
+            ValueType::HistogramParameters => vec![ValueType::HistogramParameters, ValueType::Trigger],
             ValueType::Path => vec![ValueType::Text, ValueType::Path, ValueType::Trigger],
             ValueType::FilterType => {
                 vec![ValueType::FilterType, ValueType::Trigger]
@@ -1035,11 +1086,17 @@ pub enum ToneMapOperator {
     Drago,
     /// Khronos PBR Neutral — preserves base colors under grayscale light.
     PbrNeutral,
+    /// Paris 2011 / Aubry 2014 local Laplacian filter (local, keeps detail).
+    LocalLaplacian,
+    /// Gastal 2011 domain transform splitting base and detail (local).
+    DomainTransform,
+    /// Ward Larson 1997 histogram adjustment (global, curve from the image).
+    HistogramAdjustment,
 }
 
 impl ToneMapOperator {
     /// Returns all tone map operators in display order (matches dropdown ordering).
-    pub fn types() -> [ToneMapOperator; 13] {
+    pub fn types() -> [ToneMapOperator; 16] {
         [
             ToneMapOperator::Linear,
             ToneMapOperator::Reinhard,
@@ -1054,6 +1111,9 @@ impl ToneMapOperator {
             ToneMapOperator::Sigmoid,
             ToneMapOperator::Drago,
             ToneMapOperator::PbrNeutral,
+            ToneMapOperator::LocalLaplacian,
+            ToneMapOperator::DomainTransform,
+            ToneMapOperator::HistogramAdjustment,
         ]
     }
 }

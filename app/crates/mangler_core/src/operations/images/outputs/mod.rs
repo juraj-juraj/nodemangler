@@ -100,7 +100,9 @@ pub(crate) fn save_gate_inputs() -> [Input; 2] {
 ///   every iteration would overwrite the last;
 /// - an empty `file_name` falls back to the batch item's stem during a batch
 ///   iteration, or the graph's name otherwise, exactly as before batching
-///   existed.
+///   existed;
+/// - while a list of photos is being saved, the photo's name counts as (or is
+///   added to) the item in all three cases, wired names included.
 ///
 /// Does **not** touch the filesystem — the caller creates the directory when
 /// it is ready to write. `folder_idx` / `file_name_idx` are used only to
@@ -133,16 +135,26 @@ pub(crate) fn resolve_output_dir_and_stem(
         return Err(OperationError { input_errors: vec![(folder_idx, msg.clone())], node_error: Some(msg) });
     }
 
+    // A batch over a folder and a list of photos can be combined, so a file may
+    // need both names to be unique.
+    let item = match (&ctx.batch_item_stem, &ctx.photo_stem) {
+        (Some(batch), Some(photo)) => Some(format!("{batch}_{photo}")),
+        (batch, photo) => batch.clone().or_else(|| photo.clone()),
+    };
+
     // Compose the raw (unsanitized) stem per the rule documented above.
     let raw_stem = if file_name.trim().is_empty() {
-        match &ctx.batch_item_stem {
+        match &item {
             Some(item) => item.clone(),
             None => ctx.graph_name.clone(),
         }
     } else if file_name_connected {
-        file_name.to_string()
+        match &ctx.photo_stem {
+            Some(photo) => format!("{file_name}_{photo}"),
+            None => file_name.to_string(),
+        }
     } else {
-        match &ctx.batch_item_stem {
+        match &item {
             Some(item) => format!("{file_name}_{item}"),
             None => file_name.to_string(),
         }

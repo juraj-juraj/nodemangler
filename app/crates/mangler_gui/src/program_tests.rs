@@ -6,7 +6,7 @@ use eframe::egui;
 use mangler_core::WatchStopReason;
 
 use super::{
-    batch_finished_message, collect_selected_nodes_to_delete, detect_copy_paste, poll_preview_slot,
+    batch_finished_message, collect_selected_nodes_to_delete, delete_shortcut, detect_copy_paste, poll_preview_slot,
     watch_stopped_message, PreviewPoll,
 };
 
@@ -551,4 +551,29 @@ mod preview_editor {
         assert!(resolve_preview_editor(&nodes, None).is_none());
         assert!(resolve_preview_editor(&nodes, Some("gone")).is_none());
     }
+}
+
+/// Backspace is "back" in the file dialog. It used to delete the node whose
+/// folder was being picked at the same time.
+#[test]
+fn backspace_in_the_file_dialog_does_not_delete_nodes() {
+    let pressed = |key: egui::Key, file_dialog_open: bool| {
+        let ctx = egui::Context::default();
+        let event = egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut result = false;
+        let input = egui::RawInput { events: vec![event], ..Default::default() };
+        ctx.run_ui(input, |ui| result = delete_shortcut(ui.ctx(), file_dialog_open)).drop_without_applying_deltas();
+        result
+    };
+    for key in [egui::Key::Backspace, egui::Key::Delete] {
+        assert!(pressed(key, false));
+        assert!(!pressed(key, true));
+    }
+    assert!(!pressed(egui::Key::A, false));
 }

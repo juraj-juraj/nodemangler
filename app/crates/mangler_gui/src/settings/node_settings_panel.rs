@@ -422,7 +422,8 @@ pub fn show(
     });
 
     // Tone map: per-operator controls (white point / contrast / mid gray / key /
-    // adapt / bias). Exposure is always shown.
+    // adapt / bias / detail / compression / range). Exposure and linear light
+    // are always shown.
     let sibling_tone_map_operator = node.inputs.iter().find_map(|i| {
         if let Value::ToneMapOperator(op) = &i.value { Some(*op) } else { None }
     });
@@ -550,6 +551,16 @@ pub fn show(
                             !matches!(op, ToneMapOperator::PhotographicReinhard)
                         }
                         "bias" => !matches!(op, ToneMapOperator::Drago),
+                        "detail" | "compression" => !matches!(
+                            op,
+                            ToneMapOperator::LocalLaplacian | ToneMapOperator::DomainTransform
+                        ),
+                        "range" => !matches!(
+                            op,
+                            ToneMapOperator::LocalLaplacian
+                                | ToneMapOperator::DomainTransform
+                                | ToneMapOperator::HistogramAdjustment
+                        ),
                         _ => false,
                     };
                     if hide && input.connection.is_none() && !input.is_exposed {
@@ -1057,6 +1068,8 @@ fn output_value(ui: &mut egui::Ui, value: &Value, theme: &Theme) {
         Value::ExportPreset(v) => mono(ui, format!("{:?}", v)),
         Value::ToneMapOperator(v) => mono(ui, format!("{:?}", v)),
         Value::Curve(v) => mono(ui, curve_summary(v)),
+        Value::Photos(list) => mono(ui, list.summary()),
+        Value::HistogramParameters(list) => mono_truncate(ui, list.summary()),
     }
 }
 
@@ -1347,7 +1360,15 @@ fn input_value(ui: &mut egui::Ui, value: Value, input: &mut Input, input_index: 
                 change_value(tx_change_node, node_id, input_index, input, Value::Trigger);
             }
         }
-        Value::Image{data:_, change_id:_} => {
+        // A list can also arrive at an image input, whose node then runs once
+        // per photo, so say how many there are. Truncated like a path below.
+        Value::Photos(list) if input.connection.is_some() && !list.is_empty() => {
+            ui.add(Label::new(list.summary()).truncate()).on_hover_text(list.summary());
+        }
+        Value::HistogramParameters(list) if input.connection.is_some() => {
+            ui.add(Label::new(list.summary()).truncate()).on_hover_text(list.describe());
+        }
+        Value::Image { .. } | Value::Photos(_) | Value::HistogramParameters(_) => {
             // Image inputs have no inline editor (there's nothing to type —
             // the value only ever arrives via a connection), but a connected
             // socket used to render nothing at all here, leaving the value

@@ -26,6 +26,8 @@ pub mod logic;
 pub mod text;
 /// Curve operations (user-drawn 2D paths and shapes).
 pub mod curves;
+/// Runs an image operation once per photo when its input is a list.
+pub mod photo_map;
 
 /// Successful result of executing a node operation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -502,6 +504,14 @@ operations! {
     OpImageInputText(crate::operations::images::inputs::text::OpImageInputText),
     OpImageInputConstant(crate::operations::images::inputs::constant::OpImageInputConstant),
 
+    OpImagePhotosLoad(crate::operations::images::photos::load::OpImagePhotosLoad),
+    OpImagePhotosAlignSlide(crate::operations::images::photos::align_slide::OpImagePhotosAlignSlide),
+    OpImagePhotosAlignRotation(crate::operations::images::photos::align_rotation::OpImagePhotosAlignRotation),
+    OpImagePhotosSigmaStack(crate::operations::images::photos::sigma_stack::OpImagePhotosSigmaStack),
+    OpImagePhotosMergeRobertson(crate::operations::images::photos::robertson::OpImagePhotosMergeRobertson),
+    OpImagePhotosMergeDebevec(crate::operations::images::photos::debevec::OpImagePhotosMergeDebevec),
+    OpImagePhotosPick(crate::operations::images::photos::pick::OpImagePhotosPick),
+
     OpImageOutputClipboard(crate::operations::images::outputs::clipboard::OpImageOutputClipboard),
     OpImageOutputFile(crate::operations::images::outputs::file::OpImageOutputFile),
     OpImageOutputMaterial(crate::operations::images::outputs::material::OpImageOutputMaterial),
@@ -593,6 +603,8 @@ operations! {
     OpImageAdjustmentAutoLevels(crate::operations::images::adjustments::auto_levels::OpImageAdjustmentAutoLevels),
     OpImageAdjustmentAutoExposure(crate::operations::images::adjustments::auto_exposure::OpImageAdjustmentAutoExposure),
     OpImageAdjustmentColorMatch(crate::operations::images::adjustments::color_match::OpImageAdjustmentColorMatch),
+    OpImageAdjustmentHistogramNormalize(crate::operations::images::adjustments::histogram_normalize::OpImageAdjustmentHistogramNormalize),
+    OpImageAdjustmentHistogramDenormalize(crate::operations::images::adjustments::histogram_denormalize::OpImageAdjustmentHistogramDenormalize),
     OpImageAdjustmentGradientDynamic(crate::operations::images::adjustments::gradient_dynamic::OpImageAdjustmentGradientDynamic),
     OpImageAdjustmentDistance(crate::operations::images::adjustments::distance::OpImageAdjustmentDistance),
     OpImageAdjustmentColorToMask(crate::operations::images::adjustments::color_to_mask::OpImageAdjustmentColorToMask),
@@ -1097,6 +1109,15 @@ pub fn operation_list() -> Vec<OperationListItem> {
                 OperationListItem::Operation { operation: Operation::OpImageOutputClipboard },
                 OperationListItem::Operation { operation: Operation::OpImageOutputMaterial },
             ]},
+            OperationListItem::Category { name: "photos".to_string(), operation_list_items: vec![
+                OperationListItem::Operation { operation: Operation::OpImagePhotosLoad },
+                OperationListItem::Operation { operation: Operation::OpImagePhotosAlignSlide },
+                OperationListItem::Operation { operation: Operation::OpImagePhotosAlignRotation },
+                OperationListItem::Operation { operation: Operation::OpImagePhotosSigmaStack },
+                OperationListItem::Operation { operation: Operation::OpImagePhotosMergeRobertson },
+                OperationListItem::Operation { operation: Operation::OpImagePhotosMergeDebevec },
+                OperationListItem::Operation { operation: Operation::OpImagePhotosPick },
+            ]},
             OperationListItem::Category { name: "combine".to_string(), operation_list_items: vec![
                 OperationListItem::Operation { operation: Operation::OpImageCombineBlit },
                 OperationListItem::Operation { operation: Operation::OpImageCombineBlend },
@@ -1159,6 +1180,8 @@ pub fn operation_list() -> Vec<OperationListItem> {
                 OperationListItem::Operation { operation: Operation::OpImageAdjustmentColorMatch },
                 OperationListItem::Operation { operation: Operation::OpImageAdjustmentPosterize },
                 OperationListItem::Operation { operation: Operation::OpImageAdjustmentDither },
+                OperationListItem::Operation { operation: Operation::OpImageAdjustmentHistogramNormalize },
+                OperationListItem::Operation { operation: Operation::OpImageAdjustmentHistogramDenormalize },
                 OperationListItem::Operation { operation: Operation::OpImageAdjustmentHistogramScan },
                 OperationListItem::Operation { operation: Operation::OpImageAdjustmentHistogramRange },
                 OperationListItem::Operation { operation: Operation::OpImageAdjustmentHistogramSelect },

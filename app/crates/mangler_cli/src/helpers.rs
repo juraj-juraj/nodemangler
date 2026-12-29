@@ -308,6 +308,8 @@ pub(crate) fn value_type_name(vt: &ValueType) -> &'static str {
         ValueType::ExportPreset => "exportpreset",
         ValueType::Curve => "curve",
         ValueType::ToneMapOperator => "tonemapoperator",
+        ValueType::Photos => "photos",
+        ValueType::HistogramParameters => "histogramparameters",
     }
 }
 

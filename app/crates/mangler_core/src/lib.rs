@@ -41,6 +41,8 @@ pub mod math;
 /// The crate's two luma (perceived-brightness) weightings.
 pub mod luma;
 pub mod float_image_serde;
+pub mod photos;
+pub mod histogram;
 pub mod color;
 pub mod version;
 pub mod saved_nodes;

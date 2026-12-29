@@ -9,5 +9,6 @@ pub mod gl_renderer;
 pub mod material_channels;
 pub mod viewer_3d;
 pub mod viewer_settings;
+pub mod photo_viewer;
 pub mod preview_2d;
 pub mod preview_3d;
